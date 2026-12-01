@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Only use this file AFTER Apple approves your multicast request:
+	     https://developer.apple.com/contact/request/networking-multicast
+	     It enables SSDP discovery and Wake-on-LAN (turning TVs on from the app). -->
+	<key>com.apple.developer.networking.multicast</key>
+	<true/>
+</dict>
+</plist>
