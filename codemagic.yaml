@@ -1,0 +1,62 @@
+# Codemagic: builds "Remote Control for Smart TV" and uploads it to App Store Connect.
+#
+# Start a build from Codemagic: Applications → remote-control-for-tv → Start new build.
+# One-time setup in Codemagic:
+#   Personal Account → Integrations → Developer Portal → Connect
+#   (App Store Connect API key, name it exactly: codemagic_asc)
+
+workflows:
+  ios-release:
+    name: iOS release → App Store Connect
+    max_build_duration: 60
+    instance_type: mac_mini_m2
+
+    integrations:
+      app_store_connect: codemagic_asc        # name of the API key integration in Codemagic
+
+    environment:
+      ios_signing:
+        distribution_type: app_store          # Codemagic creates/fetches the certificate & profile
+        bundle_identifier: com.remotecontrol.fortv
+      vars:
+        XCODE_PROJECT: "Velour.xcodeproj"
+        XCODE_SCHEME: "Velour"
+        BUNDLE_ID: "com.remotecontrol.fortv"
+        APP_STORE_APPLE_ID: 6841235289
+      xcode: latest
+
+    scripts:
+      - name: Set up code signing
+        script: xcode-project use-profiles
+
+      - name: Increase build number
+        script: |
+          LATEST=$(app-store-connect get-latest-app-store-build-number "$APP_STORE_APPLE_ID" || echo 0)
+          LATEST_TF=$(app-store-connect get-latest-testflight-build-number "$APP_STORE_APPLE_ID" || echo 0)
+          NEXT=$(( (LATEST > LATEST_TF ? LATEST : LATEST_TF) + 1 ))
+          echo "Build number: $NEXT"
+          sed -i '' "s/CURRENT_PROJECT_VERSION = [^;]*;/CURRENT_PROJECT_VERSION = $NEXT;/g" \
+            "$XCODE_PROJECT/project.pbxproj"
+
+      - name: Build the .ipa
+        script: |
+          xcode-project build-ipa \
+            --project "$XCODE_PROJECT" \
+            --scheme "$XCODE_SCHEME"
+
+    artifacts:
+      - build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
+      - $HOME/Library/Developer/Xcode/DerivedData/**/Build/**/*.dSYM
+
+    publishing:
+      email:
+        recipients:
+          - hindelouali01@gmail.com
+        notify:
+          success: true
+          failure: true
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: true             # appears in TestFlight after Apple processes it
+        submit_to_app_store: false             # you press "Submit for Review" yourself
