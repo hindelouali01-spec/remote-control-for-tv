@@ -1,75 +1,65 @@
 workflows:
   ios-release:
-    name: iOS release → App Store Connect
+    name: Remote Control - iOS Release
     max_build_duration: 60
     instance_type: mac_mini_m2
+
     integrations:
       app_store_connect: CarnivalBlastCodemagic
+
     environment:
-      groups:
-        - ios_signing
+      ios_signing:
+        certificates:
+          - CarnivalBlastAppStoreCert
+        provisioning_profiles:
+          - RemoteControlAppStoreProfile
+
       vars:
         XCODE_PROJECT: "Velour.xcodeproj"
         XCODE_SCHEME: "Velour"
         BUNDLE_ID: "com.remotecontrol.fortv"
         APP_STORE_APPLE_ID: 6841235289
+
       xcode: latest
+
     scripts:
-      - name: Code signing with Codemagic CLI
+      - name: Verify signing certificate
         script: |
-          keychain initialize
-          app-store-connect fetch-signing-files "$BUNDLE_ID" \
-            --type IOS_APP_STORE \
-            --certificate-key=@env:CERTIFICATE_PRIVATE_KEY \
-            --create
-          keychain add-certificates
-      - name: Apply the profile to the Xcode project
+          security find-identity -v -p codesigning
+
+      - name: Configure Xcode code signing
         script: |
-          PROFILES="$HOME/Library/MobileDevice/Provisioning Profiles"
-          for f in "$PROFILES"/*.mobileprovision; do
-            security cms -D -i "$f" > /tmp/profile.plist
-            APPID=$(/usr/libexec/PlistBuddy -c "Print :Entitlements:application-identifier" /tmp/profile.plist)
-            if [[ "$APPID" == *".$BUNDLE_ID" ]]; then
-              PROFILE_NAME=$(/usr/libexec/PlistBuddy -c "Print :Name" /tmp/profile.plist)
-              TEAM_ID=$(/usr/libexec/PlistBuddy -c "Print :TeamIdentifier:0" /tmp/profile.plist)
-            fi
-          done
-          if [ -z "$PROFILE_NAME" ]; then echo "No App Store profile found for $BUNDLE_ID"; exit 1; fi
-          echo "Profile: $PROFILE_NAME  Team: $TEAM_ID"
-          PBX="$XCODE_PROJECT/project.pbxproj"
-          sed -i '' "s/CODE_SIGN_STYLE = Automatic;/CODE_SIGN_STYLE = Manual;/g" "$PBX"
-          sed -i '' "s/DEVELOPMENT_TEAM = [^;]*;/DEVELOPMENT_TEAM = $TEAM_ID; PROVISIONING_PROFILE_SPECIFIER = \"$PROFILE_NAME\"; CODE_SIGN_IDENTITY = \"Apple Distribution\";/g" "$PBX"
-          cat > /tmp/export_options.plist <<PLIST
-          <?xml version="1.0" encoding="UTF-8"?>
-          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-          <plist version="1.0"><dict>
-            <key>method</key><string>app-store-connect</string>
-            <key>teamID</key><string>$TEAM_ID</string>
-            <key>signingStyle</key><string>manual</string>
-            <key>signingCertificate</key><string>Apple Distribution</string>
-            <key>provisioningProfiles</key><dict><key>$BUNDLE_ID</key><string>$PROFILE_NAME</string></dict>
-            <key>uploadSymbols</key><true/>
-          </dict></plist>
-          PLIST
+          xcode-project use-profiles
+
       - name: Increase build number
         script: |
           LATEST=$(app-store-connect get-latest-app-store-build-number "$APP_STORE_APPLE_ID" || echo 0)
           LATEST_TF=$(app-store-connect get-latest-testflight-build-number "$APP_STORE_APPLE_ID" || echo 0)
+
+          LATEST=${LATEST:-0}
+          LATEST_TF=${LATEST_TF:-0}
+
           NEXT=$(( (LATEST > LATEST_TF ? LATEST : LATEST_TF) + 1 ))
+
+          echo "Next build number: $NEXT"
+
           sed -i '' "s/CURRENT_PROJECT_VERSION = [^;]*;/CURRENT_PROJECT_VERSION = $NEXT;/g" "$XCODE_PROJECT/project.pbxproj"
-      - name: Build the .ipa
+
+      - name: Build signed release IPA
         script: |
           xcode-project build-ipa \
             --project "$XCODE_PROJECT" \
-            --scheme "$XCODE_SCHEME" \
-            --export-options-plist /tmp/export_options.plist
+            --scheme "$XCODE_SCHEME"
+
     artifacts:
       - build/ios/ipa/*.ipa
       - /tmp/xcodebuild_logs/*.log
+
     publishing:
       email:
         recipients:
           - hindelouali01@gmail.com
+
       app_store_connect:
         auth: integration
         submit_to_testflight: true
