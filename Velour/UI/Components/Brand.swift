@@ -8,7 +8,7 @@ enum Brand {
     static let appStoreName = appName
     /// Home-screen label (CFBundleDisplayName). iOS shows ~12 characters under the icon,
     /// so the full name would appear as "Remote Contr…".
-    static let shortName = "TV Remote"
+    static let shortName = "TV Remote for TV"
     /// Two-line wordmark used on the splash and onboarding.
     static let wordmark = "REMOTE CONTROL"
     static let wordmarkSubtitle = "FOR SMART TV"
