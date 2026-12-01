@@ -1,3 +1,0 @@
-User-agent: *
-Allow: /
-Sitemap: https://unirem-tv-remote.web.app/sitemap.xml
