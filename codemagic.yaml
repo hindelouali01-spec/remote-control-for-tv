@@ -11,6 +11,9 @@ workflows:
       ios_signing:
         certificates:
           - GoKartDistCert
+        # Codemagic requires a profile here; this app's own profile is fetched in the scripts below
+        provisioning_profiles:
+          - GoKartAppStore2
 
       vars:
         XCODE_PROJECT: "Velour.xcodeproj"
