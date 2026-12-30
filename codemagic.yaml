@@ -10,15 +10,14 @@ workflows:
     environment:
       ios_signing:
         certificates:
-          - CarnivalBlastAppStoreCert
-        provisioning_profiles:
-          - RemoteControlAppStoreProfile
+          - GoKartDistCert
 
       vars:
         XCODE_PROJECT: "Velour.xcodeproj"
         XCODE_SCHEME: "Velour"
         BUNDLE_ID: "com.remotecontrol.fortv"
         APP_STORE_APPLE_ID: 6841235289
+        PROFILE_NAME: "RemoteControlAppStore2027"
 
       xcode: latest
 
@@ -26,6 +25,32 @@ workflows:
       - name: Verify signing certificate
         script: |
           security find-identity -v -p codesigning
+
+      - name: Get App Store provisioning profile
+        script: |
+          set -euo pipefail
+
+          # Reuse the profile if it is still active, otherwise create it for the certificate in the keychain
+          COUNT=$(app-store-connect profiles list --type IOS_APP_STORE --state ACTIVE --name "$PROFILE_NAME" --save --json \
+            | python3 -c 'import json,sys; print(len(json.load(sys.stdin)))')
+          if [ "$COUNT" -gt 0 ]; then
+            echo "Using existing profile $PROFILE_NAME"
+            exit 0
+          fi
+
+          export SERIAL=$(security find-certificate -a -c "Apple Distribution" -p | openssl x509 -noout -serial | cut -d= -f2)
+          CERT_ID=$(app-store-connect certificates list --type DISTRIBUTION IOS_DISTRIBUTION --json \
+            | python3 -c 'import json,os,sys; s=int(os.environ["SERIAL"],16); print(next((c["id"] for c in json.load(sys.stdin) if int(c["attributes"]["serialNumber"],16)==s), ""))')
+          if [ -z "$CERT_ID" ]; then
+            echo "error: the signing certificate is not active in the Apple Developer account"
+            exit 1
+          fi
+
+          BUNDLE_RESOURCE_ID=$(app-store-connect bundle-ids list --bundle-id-identifier "$BUNDLE_ID" --strict-match-identifier --json \
+            | python3 -c 'import json,sys; print(json.load(sys.stdin)[0]["id"])')
+
+          app-store-connect profiles create "$BUNDLE_RESOURCE_ID" --certificate-ids "$CERT_ID" \
+            --type IOS_APP_STORE --name "$PROFILE_NAME" --save
 
       - name: Configure Xcode code signing
         script: |
